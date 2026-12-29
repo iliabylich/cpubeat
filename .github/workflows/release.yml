@@ -41,7 +41,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: mise //:release:dmg --version "${{ inputs.version }}"
+      - run: mise release:dmg --version "${{ inputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
           name: cpubeat_${{ inputs.version }}_arm64.dmg

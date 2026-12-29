@@ -1,12 +1,3 @@
-monorepo_root = true
-
-[monorepo]
-config_roots = ["icons.xcassets", "src", "swift-src", "tools"]
-
-[monorepo.path_aliases]
-rust = "src"
-swift = "swift-src"
-
 [task_config]
 shell = "bash -euo pipefail -c"
 includes = [
@@ -24,8 +15,6 @@ cargo.binstall_quickinstall = true
 "aqua:cargo-bins/cargo-binstall" = "latest"
 
 [vars]
-root = "{{config_root}}"
-project = "cpubeat.xcodeproj"
 app_release = "build/Release/cpubeat.app"
 
 [tasks.dev]
@@ -44,23 +33,64 @@ depends = ["build:release --version 0.0.1"]
 usage = 'flag "--options <options>" default="syscall=1,ui=1"'
 run = "CPUBEAT_SYNTHETIC={{usage.options}} {{vars.app_release}}/Contents/MacOS/cpubeat"
 
-[tasks.clean]
-depends = ["cargo:clean", "//swift:clean"]
-
-[tasks.format]
-depends = ["cargo:fmt"]
-
 [tasks.outdated]
 run = [{ task = "cargo:outdated" }, { task = "gh-action:outdated" }]
 
+[tasks.cbindgen]
+hide = true
+depends = ["cargo:cbindgen --output swift-src/BridgingHeader.h ."]
+
 [tasks."build:debug"]
 hide = true
-run = [{ task = "//rust:build:debug" }, { task = "//swift:build:debug" }]
+depends = ["cargo:build", "cbindgen"]
+run = [{ task = "macos:build:debug" }]
 
 [tasks."build:release"]
 hide = true
 usage = 'flag "--version <version>" required=#true'
-run = [
-  { task = "//rust:build:release" },
-  { task = "//swift:build:release --version {{usage.version}}" },
-]
+depends = ["cargo:build --release", "cbindgen"]
+run = [{ task = "macos:build:release --version {{usage.version}}" }]
+
+[tasks."icons:generate"]
+run = '''
+    for size in 16 32 128 256 512; do
+        sips \
+            -z $size $size \
+            icon_512x512.png \
+            --out icons.xcassets/AppIcon.appiconset/icon_${size}x${size}.png \
+            >/dev/null
+        if [ $size -lt 512 ]; then
+            sips \
+                -z $((size * 2)) $((size * 2)) \
+                icon_512x512.png \
+                --out icons.xcassets/AppIcon.appiconset/icon_${size}x${size}@2x.png \
+                >/dev/null
+        fi
+    done
+'''
+
+[tasks.burn]
+usage = '''
+    flag "--threads <threads>" default="8"
+    flag "--seconds <seconds>" default="0"
+'''
+run = '''
+    mkdir -p build
+    cc -O2 -Wall -o build/burn tools/burn.c
+    build/burn {{usage.threads}} {{usage.seconds}}
+'''
+
+[tasks.bench]
+depends = ["build:release --version 0.0.1"]
+usage = '''
+    flag "--synthetic <synthetic>" default="syscall=0,ui=0"
+    flag "--seconds <seconds>" default="10"
+'''
+run = '''
+    cc -O2 -Wall -o build/measure tools/measure.c
+    build/measure \
+        {{usage.seconds}} \
+        env \
+        CPUBEAT_SYNTHETIC={{usage.synthetic}} \
+        {{vars.app_release}}/Contents/MacOS/cpubeat
+'''
