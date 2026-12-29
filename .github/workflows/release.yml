@@ -8,40 +8,42 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
   validate:
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ inputs.version }}
+    timeout-minutes: 1
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "version must be MAJOR.MINOR.PATCH, got: $VERSION"
-            exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
-            echo "tag v$VERSION already exists"
-            exit 1
-          fi
+      - uses: iliabylich/validate-release-version@v1
+        with:
+          version: ${{ inputs.version }}
 
   build:
     needs: validate
     runs-on: macos-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
     steps:
-      - run: ls -l /Applications | grep Xcode
+      - run: ls -ld /Applications/Xcode*
       - run: sudo xcode-select -switch /Applications/Xcode_26.6.app/Contents/Developer
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: mise release:dmg --version "${{ inputs.version }}"
+      - run: mise release:dmg --version "$VERSION"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
         with:
           name: cpubeat_${{ inputs.version }}_arm64.dmg
@@ -50,16 +52,19 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v8
         with: { name: "cpubeat_${{ inputs.version }}_arm64.dmg" }
 
       - run: ls -l
 
-      - uses: ncipollo/release-action@v1
-        with:
-          artifacts: "*.dmg"
-          tag: v${{ inputs.version }}
+      - run: gh release create "v$VERSION" --notes "" -- *.dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
       - env:
           GH_TOKEN: ${{ secrets.HOMEBREW_DEPLOY_GH_TOKEN }}
@@ -68,4 +73,4 @@ jobs:
             update.yml \
             --repo iliabylich/homebrew-cpubeat \
             --ref master \
-            -f version="${{ inputs.version }}"
+            -f version="$VERSION"
