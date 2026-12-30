@@ -74,11 +74,7 @@ usage = '''
     flag "--threads <threads>" default="8"
     flag "--seconds <seconds>" default="0"
 '''
-run = '''
-    mkdir -p build
-    cc -O2 -Wall -o build/burn tools/burn.c
-    build/burn {{usage.threads}} {{usage.seconds}}
-'''
+run = "cargo run --release --example burn -- {{usage.threads}} {{usage.seconds}}"
 
 [tasks.bench]
 depends = ["build:release --version 0.0.1"]
