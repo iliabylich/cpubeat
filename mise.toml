@@ -83,8 +83,7 @@ usage = '''
     flag "--seconds <seconds>" default="10"
 '''
 run = '''
-    cc -O2 -Wall -o build/measure tools/measure.c
-    build/measure \
+    cargo run --release --example measure -- \
         {{usage.seconds}} \
         env \
         CPUBEAT_SYNTHETIC={{usage.synthetic}} \
